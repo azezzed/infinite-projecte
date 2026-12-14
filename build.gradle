@@ -1,0 +1,43 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.143'
+}
+version = mod_version
+group = mod_group_id
+base { archivesName = mod_id }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge {
+    // 4GB 内存的构建机反编译 MC 会 OOM，跳过反编译/重编译（不影响编译产物）
+    enable {
+        version = project.neo_version
+        disableRecompilation = true
+    }
+    runs { client { client() }; server { server(); programArgument '--nogui' } }
+    mods { "${mod_id}" { sourceSet(sourceSets.main) } }
+}
+def referenceMods = providers.gradleProperty('referenceModsDir').orElse('../uploads')
+dependencies {
+    compileOnly files(fileTree(referenceMods.get()) {
+        include 'ProjectE-1.21.1-PE*.jar'
+        include 'Re-Avaritia-neoforge-1.21.1-*.jar'
+        include '*jei-1.21.1-neoforge-*.jar'
+        include 'curios-neoforge-*.jar'
+    })
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+def verifyMachineCycles = tasks.register('verifyMachineCycles', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.main.output.classesDirs, sourceSets.test.output.classesDirs)
+    mainClass = 'cn.blockforge.generated.immersivesoundscape.MachineCycleTest'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+tasks.named('check') { dependsOn verifyMachineCycles }
+processResources {
+    def props = [minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
+                 neo_version: neo_version, loader_version_range: loader_version_range,
+                 mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version]
+    inputs.properties props
+    filteringCharset = 'UTF-8'
+    filesMatching('META-INF/neoforge.mods.toml') { expand props }
+}
